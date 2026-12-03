@@ -45,7 +45,7 @@ Apple's firmware for these iPods never had Cover Flow: it came later, with the i
 
 An artist's albums come in release order, and All Songs above them groups the songs by album. Songs can be sorted by name, artist, album or year, and Recently Added shows the albums you added last. To change the order of Albums, Songs, an artist's albums, Podcasts or Playlists, hold Select on any row and choose **Sort By**, or press Select and Play together.
 
-Compilations have their own section, so artists who appear only on those records don't fill up your Artists list. To keep Artists as it was, turn Compilations off in Settings › Music Menu. In Cover Flow and Search, a compilation is one album. When its songs have several album artists, it shows **Various Artists** under its name, as iTunes does.
+Compilations have their own section, so artists who appear only on those records don't fill up your Artists list. To keep Artists as it was, turn Compilations off in Settings › Music Menu.
 
 In Search, the wheel skips letters that wouldn't give you a match.
 
