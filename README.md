@@ -93,7 +93,7 @@ Now Playing can show each song's format and bitrate, such as FLAC 16/44.1 at 950
 
 ## Settings and languages
 
-**Battery Percentage** shows the battery level next to its icon, and **Wheel Sensitivity** sets how far you turn the wheel for each row. With **Brightness Shortcut** on, press Select and Menu together on most screens, then turn the wheel to set the brightness. **Always On When Charging** keeps the screen lit while the iPod has power. Turn on **Dark on Hold** to have the screen go dark as soon as you slide Hold on. The menus come in more than forty languages, and fonts for Korean, Japanese, Chinese, Hebrew, Arabic and Thai song titles are built in.
+**Battery Percentage** shows the battery level next to its icon, and **Wheel Sensitivity** sets how far you turn the wheel for each row. With **Brightness Shortcut** on, press Select and Menu together on most screens, then turn the wheel to set the brightness. The menus come in more than forty languages, and fonts for Korean, Japanese, Chinese, Hebrew, Arabic and Thai song titles are built in.
 
 Settings › USB has three choices for when you connect the iPod to a computer: Sync, Charge Only and Ask Every Time.
 
