@@ -35,6 +35,8 @@
 #   make -C tests check-iap2     iAP2's link layer and control session
 #                                against a car the test plays; the car
 #                                table's copy on the disk
+#   make -C tests check-mp4depth mp4.c's container reader against atoms
+#                                nested without end
 #   make -C tests check-usblog   a host's USB requests in the accessory log
 #   make -C tests check-usbfallback
 #                                USB Drive's fallback to a plain drive, its
@@ -101,7 +103,7 @@ LIB_OBJ := $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o $(OBJ)/lib/simfs.o \
 	check-codecs \
 	check-wheel check-disk check-lines check-panic check-hang check-fw \
 	check-orders check-bar check-iap check-iap2 check-usblog \
-	check-usbfallback check-compilations clean
+	check-usbfallback check-compilations check-mp4depth clean
 all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 	$(BUILD)/test_cover_noise \
 	$(BUILD)/test_wheel $(BUILD)/test_panic_record $(BUILD)/test_hang \
@@ -113,7 +115,7 @@ check: check-keys check-itunesdb check-covers check-noise check-wheel \
 	check-codecs \
 	check-compilations check-disk check-lines check-panic check-hang \
 	check-fw check-orders check-bar check-iap check-iap2 check-usblog \
-	check-usbfallback
+	check-usbfallback check-mp4depth
 
 $(OBJ)/%.o: $(ROOT)/%.c
 	@mkdir -p $(dir $@)
@@ -136,6 +138,11 @@ $(OBJ)/covers/%.o: $(TESTS)/covers/%.c
 	@$(HOST_CC) $(CFLAGS) -MMD -c $< -o $@
 
 $(OBJ)/noise/%.o: $(TESTS)/noise/%.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<)
+	@$(HOST_CC) $(CFLAGS) -MMD -c $< -o $@
+
+$(OBJ)/metadata/%.o: $(TESTS)/metadata/%.c
 	@mkdir -p $(dir $@)
 	@echo CC $(subst $(ROOT)/,,$<)
 	@$(HOST_CC) $(CFLAGS) -MMD -c $< -o $@
@@ -495,6 +502,24 @@ check-compilations: warble
 		$(TESTS)/codecs/fixtures $(COMPILATION_CASES)
 	@$(PYTHON) -I -B $(TESTS)/metadata/check_compilations.py $(WARBLE) \
 		$(COMPILATION_CASES)
+
+# mp4.c's container reader, on the codecs' fixtures and on atoms nested
+# without end
+MP4DEPTH_SRC := lib/rbcodec/metadata/mp4.c \
+	lib/rbcodec/metadata/metadata_common.c \
+	lib/rbcodec/metadata/replaygain.c lib/rbcodec/metadata/id3tags.c \
+	lib/rbcodec/metadata/mp3data.c
+MP4DEPTH_OBJ := $(addprefix $(OBJ)/,$(MP4DEPTH_SRC:.c=.o))
+
+$(BUILD)/test_mp4_depth: $(OBJ)/metadata/test_mp4_depth.o $(MP4DEPTH_OBJ) \
+		$(FIRMWARE_OBJ) $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o \
+		$(OBJ)/lib/simfs.o
+	@echo LD $(notdir $@)
+	@$(HOST_CC) $(LDFLAGS) -o $@ $^ -lm
+
+check-mp4depth: $(BUILD)/test_mp4_depth
+	@mkdir -p $(BUILD)/mp4depth
+	@$(BUILD)/test_mp4_depth $(TESTS)/codecs/fixtures $(BUILD)/mp4depth
 
 # libiap protocol state machine, IDPS, DB browsing, and playback/skip controls
 IAP_LIB_DIR := $(ROOT)/firmware/usbstack/iap/libiap
