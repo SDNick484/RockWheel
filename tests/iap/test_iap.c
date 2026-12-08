@@ -31,6 +31,7 @@
 #include "libiap/spec/hid.h"
 #include "libiap/spec/iap.h"
 #include "libiap/spec/lingoes/general/set-internal-battery-charging-state.h"
+#include "queue-index.h"
 
 #include "../lib/check.h"
 
@@ -1754,6 +1755,29 @@ static void test_audio_attributes_ack(void) {
     iap_deinit_ctx(&ctx);
 }
 
+/* PlayCurrentSelection's index is the accessory's 32 bits: as an int, half of
+ * them are below zero, and none of those is a song */
+static void test_new_queue_starts_at_a_song_of_it(void) {
+    check_case = "new queue start";
+    CHECK(iap_new_queue_start(0, 10) == 0);
+    CHECK(iap_new_queue_start(9, 10) == 9);
+    CHECK(iap_new_queue_start(10, 10) == 0);
+    CHECK(iap_new_queue_start((int)0x80000000u, 10) == 0);
+    CHECK(iap_new_queue_start((int)0xFFFFFFFEu, 10) == 0);
+    check_case = NULL;
+}
+
+static void test_index_past_two_gigabytes_is_not_in_the_queue(void) {
+    check_case = "index in queue";
+    CHECK(iap_index_in_queue(0, 10));
+    CHECK(iap_index_in_queue(9, 10));
+    CHECK(!iap_index_in_queue(10, 10));
+    CHECK(!iap_index_in_queue(0x80000000u, 10));
+    CHECK(!iap_index_in_queue(0xFFFFFFFEu, 10));
+    CHECK(!iap_index_in_queue(0, 0));
+    check_case = NULL;
+}
+
 int main(void) {
     check_time_limit(30);
     test_identify_lingoes_auth_modes();
@@ -1766,5 +1790,7 @@ int main(void) {
     test_reidentify_auth_bits_and_log();
     test_artwork_transfer_ends();
     test_audio_attributes_ack();
+    test_new_queue_starts_at_a_song_of_it();
+    test_index_past_two_gigabytes_is_not_in_the_queue();
     return check_done("iap");
 }
