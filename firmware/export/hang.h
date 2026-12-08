@@ -48,6 +48,10 @@
 #define HANG_CHECK_TICKS     (HZ / 10)
 #define HANG_NO_YIELD_S      10
 #define HANG_UI_AWAY_S       20
+/* D2's limit on a disk that spins: the 20 s are 4 times the longest absence
+   measured, on flash. What the UI reads from a disk waits for its seeks too,
+   10-20 ms each against flash's none, and nothing was measured on one */
+#define HANG_UI_AWAY_DISK_S  60
 /* D2's more when the drive spun up or was reset during the absence: about
    30 s, a drive's own worst for a soft reset (ata.c, perform_soft_reset(),
    whose retries wait longer still), which a UI reading from it waits */
