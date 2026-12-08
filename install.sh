@@ -8,6 +8,10 @@
 # Options, after a local download of this script:
 #   --dry-run        look at the iPod and say what would be done, changing nothing
 #   --from DIR       take the files from DIR instead of downloading them
+#   --tag TAG        download release TAG (v2.2.1) instead of the latest one
+#   --patcher FILE   (Linux) use this ipodpatcher, not the release's or --from's
+#   --backup DIR     save the firmware partition to DIR before it is changed
+#   --no-backup      don't save it, and don't ask
 #   --uninstall      remove the bootloader, so the iPod starts its stock firmware
 #   --folders        (Mac) put your playlist folders from Music on the iPod, for
 #                    them to show there after the next sync
@@ -40,6 +44,14 @@ UNINSTALL=0
 FOLDERS=0
 GAMES=""
 FROM=""
+TAG="${ROCKWHEEL_TAG:-}"
+PATCHER_ARG=""
+# "": ask before a bootloader is written or removed; no; or the folder
+BACKUP=""
+# the music partition, mounted by this script when nothing else has (Linux)
+OWN_MOUNT=""
+# the iPod's serial number and size when it was found (Linux)
+DISK_ID=""
 WORK=""
 DISK=""
 # read_directory's error after a write (add_bootloader)
@@ -49,7 +61,17 @@ say()  { printf '%s\n' "$*"; }
 step() { printf '\n==> %s\n' "$*"; }
 die()  { printf '\nError: %s\n' "$*" >&2; exit 1; }
 
-cleanup() { if [ -n "$WORK" ]; then rm -rf "$WORK"; fi; }
+cleanup() {
+    if [ -n "$WORK" ]; then rm -rf "$WORK"; fi
+    # a mount of this script's own: a stop halfway leaves none behind
+    if [ -n "$OWN_MOUNT" ] && [ -d "$OWN_MOUNT" ]; then
+        if findmnt -n "$OWN_MOUNT" >/dev/null 2>&1; then
+            sync
+            sudo umount "$OWN_MOUNT" 2>/dev/null
+        fi
+        rmdir "$OWN_MOUNT" 2>/dev/null
+    fi
+}
 trap cleanup EXIT
 
 # Answers come from the terminal, also when this script itself came down a pipe
@@ -90,13 +112,27 @@ while [ $# -gt 0 ]; do
         --games)     GAMES=yes ;;
         --no-games)  GAMES=no ;;
         --from)      shift; FROM="${1:-}"; [ -n "$FROM" ] || die "--from needs a folder" ;;
-        -h|--help)   if [ -f "$0" ]; then sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
-                     else say "Options: --dry-run --folders --games --no-games --from DIR --uninstall"; fi
+        --tag)       shift; TAG="${1:-}"; [ -n "$TAG" ] || die "--tag needs a release, such as v2.2.1" ;;
+        --patcher)   shift; PATCHER_ARG="${1:-}"; [ -n "$PATCHER_ARG" ] || die "--patcher needs a file" ;;
+        --backup)    shift; BACKUP="${1:-}"; [ -n "$BACKUP" ] || die "--backup needs a folder" ;;
+        --no-backup) BACKUP=no ;;
+        -h|--help)   if [ -f "$0" ]; then sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
+                     else say "Options: --dry-run --folders --games --no-games --from DIR --tag TAG --patcher FILE --backup DIR --no-backup --uninstall"; fi
                      exit 0 ;;
         *)           die "Unknown option: $1" ;;
     esac
     shift
 done
+
+# A release by its tag, which stays what it was; "latest" moves
+case "$TAG" in
+    "") ;;
+    */*|*..*|-*) die "--tag: $TAG doesn't look like a release tag." ;;
+    *) RELEASE_URL="https://github.com/$REPO/releases/download/$TAG" ;;
+esac
+[ -z "$FROM" ] || [ -d "$FROM" ] || die "--from: $FROM isn't a folder."
+[ "$BACKUP" = no ] || [ -z "$BACKUP" ] || [ "$DRY_RUN" = 1 ] || mkdir -p "$BACKUP" 2>/dev/null \
+    || die "--backup: couldn't make the folder $BACKUP."
 
 # OS: mac or linux; the steps that differ pick theirs by it (the Linux ones
 # are after the Mac's, below)
@@ -226,12 +262,18 @@ fetch_model() {
     fi
     for f in "$FIRMWARE" "$BOOTLOADER"; do
         [ -f "$FILES/$f" ] || die "$f is missing from $FILES"
+        # a --from folder that has the release's checksums is checked by them
+        if [ -n "$FROM" ] && [ -f "$FILES/SHA256SUMS" ] && listed SHA256SUMS "$f"; then
+            check_sum SHA256SUMS "$f" || die "$f in $FILES doesn't match the folder's SHA256SUMS."
+        fi
     done
     [ "$(shasum -a 256 "$FILES/$BOOTLOADER" | cut -d' ' -f1)" = "$BOOTLOADER_SHA256" ] \
         || die "$BOOTLOADER isn't the bootloader this installer expects."
     # the firmware's own word on the player it is for
     unzip -p "$FILES/$FIRMWARE" .rockbox/rockbox-info.txt 2>/dev/null | grep -q "^Target: $TARGET\$" \
         || die "$FIRMWARE isn't RockWheel for the $MODEL_NAME."
+    BINARY=$(unzip -p "$FILES/$FIRMWARE" .rockbox/rockbox-info.txt 2>/dev/null | sed -n 's/^Binary: //p' | head -1)
+    [ -n "$BINARY" ] || BINARY=rockbox.ipod
 }
 
 read_ipod() {
@@ -412,13 +454,46 @@ format_data() {
         || die "Formatting failed."
 }
 
+# The whole firmware partition (Apple's firmware and whatever bootloader is in
+# it) into a file, with ipodpatcher --read-partition, before it is written to.
+# ipodpatcher --write-partition puts it back. Asked about unless --backup or
+# --no-backup said; a backup that fails stops the install.
+backup_firmware() {
+    local file out id=""
+    [ "$BACKUP" = no ] && return 0
+    if [ -z "$BACKUP" ]; then
+        [ "$DRY_RUN" = 1 ] && { say "    Would ask whether to back up the firmware partition first."; return 0; }
+        ask "Back up the iPod's firmware partition first (about 100 MB)? [Y/n]"
+        case "$REPLY" in [nN]|[nN][oO]) return 0 ;; esac
+        BACKUP="${XDG_DATA_HOME:-$HOME/.local/share}/rockwheel/backups"
+    fi
+    step "Backing up the firmware partition"
+    [ "$OS" = linux ] && id=$(lsblk -d -n -o SERIAL "/dev/$DISK" 2>/dev/null | tr -cd 'A-Za-z0-9')
+    file="$BACKUP/$TARGET${id:+-$id}-$(date +%Y%m%d-%H%M%S).bin"
+    would "save the firmware partition to $file" && return 0
+    mkdir -p "$BACKUP" || die "Couldn't make the folder $BACKUP. Nothing was changed."
+    [ ! -e "$file" ] || die "$file is there already. Nothing was changed."
+    # ipodpatcher answers 0 also when it couldn't read it
+    out=$(sudo "$PATCHER" "/dev/$DISK" --read-partition "$file" 2>&1) \
+        || { patcher_said "$out"; die "The backup failed. Nothing was changed."; }
+    sudo chown "$(id -u):$(id -g)" "$file" 2>/dev/null
+    case "$out" in
+        *"Partition extracted to"*) ;;
+        *) patcher_said "$out"; rm -f "$file"; die "The backup failed. Nothing was changed." ;;
+    esac
+    [ -s "$file" ] || { patcher_said "$out"; die "The backup failed: $file is empty. Nothing was changed."; }
+    chmod 600 "$file" 2>/dev/null
+    say "    $file"
+    say "    To put it back: sudo ipodpatcher /dev/<the iPod's disk> --write-partition <that file>"
+}
+
 add_bootloader() {
     local out
     step "Installing the bootloader"
     would "add $BOOT_NAME to the firmware partition, keeping the stock firmware" && return
     case $OS in
         mac)   diskutil unmountDisk "/dev/$DISK" >/dev/null 2>&1 ;;
-        linux) unmount_linux ;;
+        linux) same_ipod_linux; unmount_linux ;;
     esac
     # ipodpatcher answers 0 also when it couldn't write it
     out=$(sudo "$PATCHER" "/dev/$DISK" --add-bootloader "$FILES/$BOOTLOADER" 2>&1) \
@@ -449,7 +524,8 @@ check_room() {
                    [ -f "$mount/$f" ] && stat -f %z "$mount/$f"
                done | awk '{ s += $1 } END { print int(s / 1024) }')
     fi
-    free=$(df -k "$mount" | tail -1 | awk '{ print $4 }')
+    free=$(df -Pk "$mount" | tail -1 | awk '{ print $4 }')
+    [ -n "$need" ] && [ -n "$free" ] || die "Couldn't work out the room $zip needs. Nothing has been changed on the iPod."
     need=$((need - have + 40960))
     if [ "$free" -lt "$need" ]; then
         case $OS in
@@ -496,6 +572,9 @@ copy_firmware() {
         say "    Your previous Rockbox folder is now $old on the iPod."
     fi
     unzip -oq "$FILES/$FIRMWARE" -d "$mount" || die "Copying failed. Is the iPod full?"
+    # the firmware itself, read back: the one file the iPod can't start without
+    [ "$(shasum -a 256 < "$mount/.rockbox/$BINARY" | cut -d' ' -f1)" = "$(unzip -p "$FILES/$FIRMWARE" ".rockbox/$BINARY" | shasum -a 256 | cut -d' ' -f1)" ] \
+        || die "The firmware on the iPod isn't the one copied. Run the installer again."
     find "$mount/.rockbox" -name '._*' -delete 2>/dev/null
     sync
 }
@@ -640,7 +719,7 @@ find_ipod_linux() {
         # shellcheck disable=SC2086 # the names, split on purpose
         set -- $found
         case $# in
-            1) DISK=$1; return ;;
+            1) DISK=$1; DISK_ID=$(disk_id_linux); return ;;
             0) say "No iPod found. Connect it with its cable: it should show up as a disk in"
                say "your file manager."
                ask "Press Return to look again, or type q to stop:"
@@ -648,6 +727,14 @@ find_ipod_linux() {
             *) die "More than one iPod is connected. Leave only the one to install on." ;;
         esac
     done
+}
+
+# The disk's serial number and size: /dev/sdb is a name the kernel gives to the
+# next disk that comes, and a download or a question can take minutes
+disk_id_linux() { lsblk -d -n -r -o SERIAL,SIZE "/dev/$DISK" 2>/dev/null | head -1; }
+same_ipod_linux() {
+    [ -n "$DISK_ID" ] && [ "$(disk_id_linux)" = "$DISK_ID" ] \
+        || die "/dev/$DISK isn't the iPod that was found any more. Connect it again and run this again. Nothing was written."
 }
 
 sector_linux() { cat "/sys/block/$DISK/queue/logical_block_size" 2>/dev/null; }
@@ -679,24 +766,33 @@ sudo_linux() {
 mount_point_linux() { findmnt -n -o TARGET --source "/dev/$(part_linux)" 2>/dev/null | head -1; }
 
 # The music partition's mount point, mounted through udisks if it isn't (the
-# desktop's own disks need no password); nothing if it can't be
+# desktop's own disks need no password), or else by mount itself on
+# OWN_MOUNT, as this user's; nothing if it can't be. A mount this user can't
+# write to (root's, without uid=) is taken off and made again as this user's.
 mount_linux() {
-    local m
+    local m p
+    p="/dev/$(part_linux)"
     m=$(mount_point_linux)
+    if [ -n "$m" ] && [ ! -w "$m" ]; then
+        sudo umount "$p" 2>/dev/null && m=""
+    fi
     if [ -z "$m" ] && command -v udisksctl >/dev/null 2>&1; then
-        udisksctl mount -b "/dev/$(part_linux)" >/dev/null 2>&1
+        udisksctl mount -b "$p" >/dev/null 2>&1
+        m=$(mount_point_linux)
+    fi
+    if [ -z "$m" ] && mkdir -p "$OWN_MOUNT" 2>/dev/null; then
+        sudo mount -t vfat -o "uid=$(id -u),gid=$(id -g),umask=022,shortname=mixed,utf8,flush,noatime" \
+            "$p" "$OWN_MOUNT" >/dev/null 2>&1
         m=$(mount_point_linux)
     fi
     printf '%s\n' "$m"
 }
 
-# Before ipodpatcher writes the firmware partition. Without udisks the music
-# partition stays mounted, since nothing could mount it again: the write
-# doesn't touch it.
+# Before ipodpatcher writes the firmware partition: through udisks, or by
+# umount itself (mount_linux mounts it again either way)
 unmount_linux() {
     [ -n "$(mount_point_linux)" ] || return 0
-    command -v udisksctl >/dev/null 2>&1 || return 0
-    udisksctl unmount -b "/dev/$(part_linux)" >/dev/null 2>&1 \
+    { command -v udisksctl >/dev/null 2>&1 && udisksctl unmount -b "/dev/$(part_linux)" >/dev/null 2>&1; } \
         || sudo umount "/dev/$(part_linux)" 2>/dev/null \
         || die "Couldn't unmount the iPod. Close windows and apps using it, then run this again."
 }
@@ -721,7 +817,8 @@ eject_ipod_linux() {
         # unmounted, then the USB port's power off: the iPod says it's safe.
         # In a subshell that doesn't exec it: bash's own word of a crash
         # (udisksctl 2.9 on a disk without a drive) goes to its stderr too.
-        { [ -z "$(mount_point_linux)" ] || udisksctl unmount -b "$p" >/dev/null 2>&1; } \
+        { [ -z "$(mount_point_linux)" ] || udisksctl unmount -b "$p" >/dev/null 2>&1 \
+              || sudo umount "$p" 2>/dev/null; } \
             && (udisksctl power-off -b "/dev/$DISK"; exit $?) >/dev/null 2>&1 && return
     elif { [ -z "$(mount_point_linux)" ] || sudo umount "$p" 2>/dev/null; } \
             && sudo eject "/dev/$DISK" 2>/dev/null; then
@@ -754,9 +851,16 @@ fetch_patcher_linux() {
         done
         check_sum SHA256SUMS-linux "$name" || die "The download is damaged: its checksums don't match."
     fi
-    [ -f "$FILES/$name" ] || die "$name is missing from $FILES"
-    chmod +x "$FILES/$name"
     PATCHER="$FILES/$name"
+    if [ -n "$PATCHER_ARG" ]; then
+        PATCHER=$PATCHER_ARG
+    elif [ -n "$FROM" ] && [ ! -f "$PATCHER" ] && command -v ipodpatcher >/dev/null 2>&1; then
+        # a --from folder with the firmware only, and ipodpatcher installed
+        PATCHER=$(command -v ipodpatcher)
+    fi
+    [ -f "$PATCHER" ] || die "$name is missing from $FILES"
+    [ -x "$PATCHER" ] || chmod +x "$PATCHER" || die "$PATCHER can't be run."
+    case "$PATCHER" in /*) ;; *) PATCHER="$PWD/$PATCHER" ;; esac
 }
 
 # unzip's four uses here (-p ZIP NAME, -l ZIP, -Z1 ZIP, -oq ZIP -d DIR) by
@@ -850,6 +954,8 @@ if [ "$OS" = linux ]; then
     fi
 fi
 
+[ "$OS" = linux ] && OWN_MOUNT="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/rockwheel-mnt.$$"
+
 step "RockWheel for iPod Video and iPod photo"
 [ "$DRY_RUN" = 1 ] && say "This is a dry run: nothing on the iPod is changed."
 say "People run it on iPods with flash cards, SD card adapters and the original hard"
@@ -888,10 +994,11 @@ if [ "$UNINSTALL" = 1 ]; then
     step "Removing the bootloader"
     ask "The iPod will start its stock firmware again. Type yes to go on:"
     [ "$REPLY" = "yes" ] || die "Stopped. Nothing was changed."
+    backup_firmware
     if ! would "remove the bootloader"; then
         case $OS in
             mac)   diskutil unmountDisk "/dev/$DISK" >/dev/null 2>&1 ;;
-            linux) unmount_linux ;;
+            linux) same_ipod_linux; unmount_linux ;;
         esac
         SAID=$(sudo "$PATCHER" "/dev/$DISK" --delete-bootloader 2>&1) \
             || { patcher_said "$SAID"; die "Removing the bootloader failed."; }
@@ -971,6 +1078,7 @@ else
         say ""
         say "Rockbox's bootloader v4.0 is on this iPod photo: RockWheel's takes its place."
     fi
+    backup_firmware
     add_bootloader
 fi
 copy_firmware
