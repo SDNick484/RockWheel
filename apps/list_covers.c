@@ -55,6 +55,7 @@
 #include "album_years.h"
 #include "album_header.h"
 #include "list_covers.h"
+#include "list_covers_disk.h"
 #include "health_log.h"
 #include "library_playlists.h"
 #include "artist_rows.h"
@@ -838,8 +839,8 @@ static void ask(void)
    or as a frame would read its covers but for it: woken by the storage's
    thread (storage_wake_ahead()), the UI not waiting for it, so that the
    covers come with the next frame. Once until it's on, or asked again
-   WAKE_AGAIN on if it hasn't come on. A disk that spins isn't: it spins up
-   as the reader reads them. While it comes on, the storage's thread holds
+   WAKE_AGAIN on if it hasn't come on. A disk that spins isn't, and its
+   covers aren't asked of it asleep (list_covers_timeout()). While it comes on, the storage's thread holds
    the disk's lock, and a read of the UI's waits for it, 35-50 ms from
    asleep, a frame, as it would have waited to wake it itself */
 #define WAKE_AGAIN (2 * HZ)
@@ -915,11 +916,15 @@ int list_covers_timeout(int timeout)
 #endif
     /* Asked for once the wheel rests and no button waits, whose frame comes
        first and asks again: as it turns, a frame reads its own before it's
-       drawn (list_covers_draw_soon()) */
+       drawn (list_covers_draw_soon()). Not of a disk that spins while it's
+       asleep, which the reader would spin up for them: they stay lacking,
+       and are asked for at the next button that finds it turning, as while
+       music is read ahead (list_covers_disk.h) */
     const long rest = last_input + AT_REST;
     const bool turning = TIME_BEFORE(current_tick, rest);
     const bool to_ask = lacking_count + ahead_count > 0 && !asked;
-    if (to_ask && !turning && button_queue_empty())
+    if (to_ask && !turning && button_queue_empty()
+        && list_covers_may_ask(disk_is_flash(), storage_disk_is_active()))
         ask();
     /* the disk's files changed as the list rests, as by the status saved
        while music plays: the map made again behind it before the wheel

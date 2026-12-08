@@ -41,6 +41,8 @@
 #                                after power-on
 #   make -C tests check-coverflow
 #                                when Cover Flow keeps the drive awake
+#   make -C tests check-listcovers
+#                                when the lists' covers are asked of the drive
 #   make -C tests check-usblog   a host's USB requests in the accessory log
 #   make -C tests check-usbfallback
 #                                USB Drive's fallback to a plain drive, its
@@ -110,6 +112,7 @@ LIB_OBJ := $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o $(OBJ)/lib/simfs.o \
 	check-usbfallback check-compilations check-mp4depth clean
 	check-usbfallback check-compilations check-drive clean
 	check-usbfallback check-compilations check-coverflow clean
+	check-usbfallback check-compilations check-listcovers clean
 all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 	$(BUILD)/test_cover_noise \
 	$(BUILD)/test_wheel $(BUILD)/test_panic_record $(BUILD)/test_hang \
@@ -124,6 +127,7 @@ check: check-keys check-itunesdb check-covers check-noise check-wheel \
 	check-usbfallback check-mp4depth
 	check-usbfallback check-drive
 	check-usbfallback check-coverflow
+	check-usbfallback check-listcovers
 
 $(OBJ)/%.o: $(ROOT)/%.c
 	@mkdir -p $(dir $@)
@@ -554,6 +558,19 @@ $(BUILD)/test_disk_hold: $(OBJ)/coverflow/test_disk_hold.o $(OBJ)/lib/check.o
 
 check-coverflow: $(BUILD)/test_disk_hold
 	@$(BUILD)/test_disk_hold
+# When the lists' covers are asked of the drive: list_covers_disk.h
+$(OBJ)/listcovers/%.o: $(TESTS)/listcovers/%.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<)
+	@$(HOST_CC) -std=gnu11 -g -O1 $(SANITIZE) -Wall -Wextra \
+		-I$(ROOT)/apps -I$(TESTS)/lib -MMD -c $< -o $@
+
+$(BUILD)/test_may_ask: $(OBJ)/listcovers/test_may_ask.o $(OBJ)/lib/check.o
+	@echo LD $(notdir $@)
+	@$(HOST_CC) $(LDFLAGS) -o $@ $^
+
+check-listcovers: $(BUILD)/test_may_ask
+	@$(BUILD)/test_may_ask
 
 # libiap protocol state machine, IDPS, DB browsing, and playback/skip controls
 IAP_LIB_DIR := $(ROOT)/firmware/usbstack/iap/libiap
