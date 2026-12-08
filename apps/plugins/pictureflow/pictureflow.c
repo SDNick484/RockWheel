@@ -24,6 +24,7 @@
 
 #include "plugin.h"
 #include "covers_table.h"
+#include "disk_hold.h"
 #include "album_years.h"
 #include "albumart.h"
 #include "lib/read_image.h"
@@ -7916,11 +7917,15 @@ static int pictureflow_main(void)
                                        : 0)));
         /* The disk sleeps 5 s after it was last used and is off 2 s later: the
            next cover read while scrolling would hold the animation until it
-           is back. It is kept on while they move or load, and while the screen
-           is lit, at most 30 s, the longest timeout short of always on; then
-           it's let go, as anywhere: else the iPod never slept in here. */
-        if (animating || loading
-            || (lit && TIME_BEFORE(*rb->current_tick, last_use() + 30 * HZ)))
+           is back. It is kept on while they move or load, and flash also
+           while the screen is lit, at most 30 s, the longest timeout short of
+           always on; then it's let go, as anywhere: else the iPod never slept
+           in here. A disk that spins is let go when the covers rest, as those
+           30 s of turning each visit are its battery's: Disk Spindown says
+           how long it turns then (disk_hold.h). */
+        if (pf_holds_disk(animating, loading, lit,
+                          *rb->current_tick - last_use(), HZ,
+                          rb->disk_is_flash()))
             rb->storage_spin();
         /* the music decoded ahead of the covers, and while they move not, as
            long as there's 3 s of it: it is made up when they stop */

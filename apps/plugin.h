@@ -1274,6 +1274,8 @@ struct plugin_api {
     /* a file's entry in the database, -1 for none (tagcache.h) */
     long (*tagcache_find_entry)(const char *filename);
 #endif
+    /* the drive is flash, not a disk that spins (misc.h) */
+    bool (*disk_is_flash)(void);
 };
 
 /* plugin header */

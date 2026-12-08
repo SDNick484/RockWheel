@@ -1030,6 +1030,7 @@ static const struct plugin_api rockbox_api = {
 #ifdef HAVE_TAGCACHE
     tagcache_find_entry,
 #endif
+    disk_is_flash,
 };
 
 static int plugin_buffer_handle;
