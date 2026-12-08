@@ -190,6 +190,10 @@ const struct ata_counters *ata_get_counters(void);
 bool ata_flash_by_power_on(void);
 int ata_power_on_ms(void);
 void ata_set_power_on_ms(int ms);
+/* The drive's owner has said it is a disk: the time of a read after power-on
+   doesn't make it flash then, whatever it was */
+bool ata_named_a_disk(void);
+void ata_set_named_a_disk(bool spins);
 #else
 static inline bool ata_flash_by_power_on(void)
 {
