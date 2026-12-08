@@ -37,6 +37,8 @@
 #                                table's copy on the disk
 #   make -C tests check-mp4depth mp4.c's container reader against atoms
 #                                nested without end
+#   make -C tests check-drive    flash or a disk, by the time of a read
+#                                after power-on
 #   make -C tests check-usblog   a host's USB requests in the accessory log
 #   make -C tests check-usbfallback
 #                                USB Drive's fallback to a plain drive, its
@@ -104,6 +106,7 @@ LIB_OBJ := $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o $(OBJ)/lib/simfs.o \
 	check-wheel check-disk check-lines check-panic check-hang check-fw \
 	check-orders check-bar check-iap check-iap2 check-usblog \
 	check-usbfallback check-compilations check-mp4depth clean
+	check-usbfallback check-compilations check-drive clean
 all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 	$(BUILD)/test_cover_noise \
 	$(BUILD)/test_wheel $(BUILD)/test_panic_record $(BUILD)/test_hang \
@@ -116,6 +119,7 @@ check: check-keys check-itunesdb check-covers check-noise check-wheel \
 	check-compilations check-disk check-lines check-panic check-hang \
 	check-fw check-orders check-bar check-iap check-iap2 check-usblog \
 	check-usbfallback check-mp4depth
+	check-usbfallback check-drive
 
 $(OBJ)/%.o: $(ROOT)/%.c
 	@mkdir -p $(dir $@)
@@ -520,6 +524,19 @@ $(BUILD)/test_mp4_depth: $(OBJ)/metadata/test_mp4_depth.o $(MP4DEPTH_OBJ) \
 check-mp4depth: $(BUILD)/test_mp4_depth
 	@mkdir -p $(BUILD)/mp4depth
 	@$(BUILD)/test_mp4_depth $(TESTS)/codecs/fixtures $(BUILD)/mp4depth
+# Flash or a disk by the time of a read after power-on: ata-flash.h
+$(OBJ)/drive/%.o: $(TESTS)/drive/%.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<)
+	@$(HOST_CC) -std=gnu11 -g -O1 $(SANITIZE) -Wall -Wextra \
+		-I$(ROOT)/firmware/export -I$(TESTS)/lib -MMD -c $< -o $@
+
+$(BUILD)/test_drive_kind: $(OBJ)/drive/test_drive_kind.o $(OBJ)/lib/check.o
+	@echo LD $(notdir $@)
+	@$(HOST_CC) $(LDFLAGS) -o $@ $^
+
+check-drive: $(BUILD)/test_drive_kind
+	@$(BUILD)/test_drive_kind
 
 # libiap protocol state machine, IDPS, DB browsing, and playback/skip controls
 IAP_LIB_DIR := $(ROOT)/firmware/usbstack/iap/libiap

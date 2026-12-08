@@ -21,7 +21,10 @@
  * (firmware/drivers/ata.c): kept, it is flash from the boot on, rather than from
  * the first time its power was taken in each. And the words of its IDENTIFY,
  * without those that would tell the very drive, and where the volume and its
- * clusters begin: what someone whose iPod is slow can send. The file is written
+ * clusters begin: what someone whose iPod is slow can send. A line "spins: yes"
+ * its owner adds, for a disk too old to give its rotation rate, keeps the time
+ * from ever making it flash; the line is kept when the file is written again.
+ * The file is written
  * at boot only for a drive it isn't of, and at USB, at power off and as the iPod
  * falls asleep only if the time is new, never while music plays. A drive is
  * told from another by its make, firmware and size, not by all its words:
@@ -103,10 +106,12 @@ static void write_info(const unsigned short *id, uint32_t key)
              "key: %08lx\nmodel: %s\nfirmware: %s\n"
              "sectors: %llu of %u bytes\n"
              "flash by what it says: %s\n"
+             "%s"
              "power-on: %d\n",
              (unsigned long)key, model, firmware,
              (unsigned long long)info.num_sectors, info.sector_size,
-             ata_identify_isssd() ? "yes" : "no", ms);
+             ata_identify_isssd() ? "yes" : "no",
+             ata_named_a_disk() ? "spins: yes\n" : "", ms);
     uint64_t start, data;
     if (len >= 0 && len < (int)sizeof(text)
         && fat_get_offsets(IF_MV(0,) &start, &data))
@@ -144,7 +149,10 @@ void drive_info_init(void)
         char line[64];
         uint32_t file_key = 0;
         int ms = -1;
-        while (ms < 0 && read_line(fd, line, sizeof(line)) > 0)
+        bool spins = false;
+        /* "spins" is above "power-on" when this wrote it; its owner may
+           have put it anywhere above the IDENTIFY words */
+        while (read_line(fd, line, sizeof(line)) > 0)
         {
             char *name, *value;
             if (!settings_parseline(line, &name, &value))
@@ -153,6 +161,10 @@ void drive_info_init(void)
                 file_key = strtoul(value, NULL, 16);
             else if (!strcmp(name, "power-on"))
                 ms = atoi(value);
+            else if (!strcmp(name, "spins"))
+                spins = !strcmp(value, "yes");
+            else if (!strcmp(name, "w000"))
+                break;
         }
         close(fd);
         if (file_key == key && ms >= 0)
@@ -160,6 +172,7 @@ void drive_info_init(void)
             written_key = key;
             written_ms = ms;
             ata_set_power_on_ms(ms);
+            ata_set_named_a_disk(spins);
         }
     }
 

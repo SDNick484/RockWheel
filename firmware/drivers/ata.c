@@ -190,6 +190,7 @@ static inline bool ata_power_off_timed_out(void)
 }
 
 #include "ata-common.c"
+#include "ata-flash.h"
 
 #if defined(HAVE_ATA_POWER_OFF) && !defined(BOOTLOADER)
 /* An adapter for SD cards can be flash without saying so in what it tells of
@@ -201,15 +202,23 @@ static inline bool ata_power_off_timed_out(void)
    have what is read in its cache; with its power gone it has nothing there. The
    fastest seen is kept: the CPU going to other threads in between only makes it
    longer, never a disk quick. */
-#define FLASH_POWER_ON_MS 1000
 static unsigned short power_on_ms; /* the fastest seen, 0 before one */
+static bool named_a_disk;          /* drive.txt's "spins: yes" */
 
 bool ata_flash_by_power_on(void)
 {
-    /* one that says how fast it turns is a disk, however quick */
-    if (identify_info[217] >= 0x0401 && identify_info[217] <= 0xfffe)
-        return false;
-    return power_on_ms && power_on_ms < FLASH_POWER_ON_MS;
+    return ata_power_on_says_flash(identify_info[217], power_on_ms,
+                                   named_a_disk);
+}
+
+bool ata_named_a_disk(void)
+{
+    return named_a_disk;
+}
+
+void ata_set_named_a_disk(bool spins)
+{
+    named_a_disk = spins;
 }
 
 int ata_power_on_ms(void)
