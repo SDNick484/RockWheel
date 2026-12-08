@@ -29,6 +29,8 @@
 #include "hang.h"
 #if (CONFIG_STORAGE & STORAGE_ATA)
 #include "ata.h"
+/* misc.h: the drive is flash, not a disk that spins */
+bool disk_is_flash(void);
 #endif
 
 #ifdef HAVE_HANG_CATCHER
@@ -135,6 +137,8 @@ static unsigned int look(unsigned long *ms)
     const long since = TIME_AFTER(d2_armed, ui_left) ? d2_armed : ui_left;
     long limit = HANG_UI_AWAY_S * HZ;
 #if (CONFIG_STORAGE & STORAGE_ATA)
+    if (!disk_is_flash())
+        limit = HANG_UI_AWAY_DISK_S * HZ;
     if (ata_troubled_since(since))
         limit += HANG_ATA_GRACE_S * HZ;
 #endif

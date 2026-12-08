@@ -70,6 +70,13 @@ bool ata_troubled_since(long tick)
     return spinning_up || (trouble_at >= 0 && !TIME_BEFORE(trouble_at, tick));
 }
 
+/* flash, as the limits were measured on, unless a case says a disk */
+static bool flash = true;
+bool disk_is_flash(void)
+{
+    return flash;
+}
+
 static jmp_buf fired_jmp;
 static unsigned int fired_found, fired_ui;
 static unsigned long fired_ms;
@@ -390,6 +397,15 @@ int main(void)
     CHECK_EQ(run(40 * HZ), -1);
     spinning_up = false;
     CHECK(run(HZ) > 0);
+
+    check_case = "a disk that spins: the UI away 60 s, not 20";
+    boot_and_start();
+    hang_run();
+    ui_waits();
+    flash = false;
+    CHECK_EQ(run(HANG_UI_AWAY_DISK_S * HZ - HANG_CHECK_TICKS), -1);
+    CHECK(run(HZ + 2 * HANG_CHECK_TICKS) > 0);
+    flash = true;
 
     check_case = "the tick's clock wraps";
     boot_and_start();
