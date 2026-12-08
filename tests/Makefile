@@ -39,6 +39,8 @@
 #                                nested without end
 #   make -C tests check-drive    flash or a disk, by the time of a read
 #                                after power-on
+#   make -C tests check-coverflow
+#                                when Cover Flow keeps the drive awake
 #   make -C tests check-usblog   a host's USB requests in the accessory log
 #   make -C tests check-usbfallback
 #                                USB Drive's fallback to a plain drive, its
@@ -107,6 +109,7 @@ LIB_OBJ := $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o $(OBJ)/lib/simfs.o \
 	check-orders check-bar check-iap check-iap2 check-usblog \
 	check-usbfallback check-compilations check-mp4depth clean
 	check-usbfallback check-compilations check-drive clean
+	check-usbfallback check-compilations check-coverflow clean
 all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 	$(BUILD)/test_cover_noise \
 	$(BUILD)/test_wheel $(BUILD)/test_panic_record $(BUILD)/test_hang \
@@ -120,6 +123,7 @@ check: check-keys check-itunesdb check-covers check-noise check-wheel \
 	check-fw check-orders check-bar check-iap check-iap2 check-usblog \
 	check-usbfallback check-mp4depth
 	check-usbfallback check-drive
+	check-usbfallback check-coverflow
 
 $(OBJ)/%.o: $(ROOT)/%.c
 	@mkdir -p $(dir $@)
@@ -537,6 +541,19 @@ $(BUILD)/test_drive_kind: $(OBJ)/drive/test_drive_kind.o $(OBJ)/lib/check.o
 
 check-drive: $(BUILD)/test_drive_kind
 	@$(BUILD)/test_drive_kind
+# When Cover Flow keeps the drive awake: pictureflow's disk_hold.h
+$(OBJ)/coverflow/%.o: $(TESTS)/coverflow/%.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<)
+	@$(HOST_CC) -std=gnu11 -g -O1 $(SANITIZE) -Wall -Wextra \
+		-I$(ROOT)/apps/plugins/pictureflow -I$(TESTS)/lib -MMD -c $< -o $@
+
+$(BUILD)/test_disk_hold: $(OBJ)/coverflow/test_disk_hold.o $(OBJ)/lib/check.o
+	@echo LD $(notdir $@)
+	@$(HOST_CC) $(LDFLAGS) -o $@ $^
+
+check-coverflow: $(BUILD)/test_disk_hold
+	@$(BUILD)/test_disk_hold
 
 # libiap protocol state machine, IDPS, DB browsing, and playback/skip controls
 IAP_LIB_DIR := $(ROOT)/firmware/usbstack/iap/libiap
