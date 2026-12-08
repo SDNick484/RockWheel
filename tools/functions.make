@@ -57,7 +57,12 @@ else
 endif
 
 # calculate dependencies for a list of source files $(2) and output them to $(1)
-mkdepfile = $(SILENT)perl $(TOOLSDIR)/multigcc.pl $(CC) $(PPCFLAGS) $(OTHER_INC) -MG -MM -include config.h -- $(2) | \
+# The sources go through a file and xargs: as arguments in the recipe itself
+# they make one shell word of more than 128 KiB when the tree sits under a
+# long path, which the kernel refuses ("Argument list too long"). make
+# expands a whole recipe before it runs its first line, so each call names
+# a list of its own, by its third argument.
+mkdepfile = $(SILENT)$(file >$(1).$(3),$(2))xargs -a $(1).$(3) perl $(TOOLSDIR)/multigcc.pl $(CC) $(PPCFLAGS) $(OTHER_INC) -MG -MM -include config.h -- | \
 	sed -e "s: lang.h: lang/lang.h:" \
 	-e 's:_asmdefs.o:_asmdefs.h:' \
 	-e "s: max_language_size.h: lang/max_language_size.h:" | \
