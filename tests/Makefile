@@ -109,10 +109,8 @@ LIB_OBJ := $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o $(OBJ)/lib/simfs.o \
 	check-codecs \
 	check-wheel check-disk check-lines check-panic check-hang check-fw \
 	check-orders check-bar check-iap check-iap2 check-usblog \
-	check-usbfallback check-compilations check-mp4depth clean
-	check-usbfallback check-compilations check-drive clean
-	check-usbfallback check-compilations check-coverflow clean
-	check-usbfallback check-compilations check-listcovers clean
+	check-usbfallback check-compilations check-mp4depth check-drive \
+	check-coverflow check-listcovers clean
 all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 	$(BUILD)/test_cover_noise \
 	$(BUILD)/test_wheel $(BUILD)/test_panic_record $(BUILD)/test_hang \
@@ -124,10 +122,8 @@ check: check-keys check-itunesdb check-covers check-noise check-wheel \
 	check-codecs \
 	check-compilations check-disk check-lines check-panic check-hang \
 	check-fw check-orders check-bar check-iap check-iap2 check-usblog \
-	check-usbfallback check-mp4depth
-	check-usbfallback check-drive
-	check-usbfallback check-coverflow
-	check-usbfallback check-listcovers
+	check-usbfallback check-mp4depth check-drive check-coverflow \
+	check-listcovers
 
 $(OBJ)/%.o: $(ROOT)/%.c
 	@mkdir -p $(dir $@)
