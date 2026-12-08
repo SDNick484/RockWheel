@@ -35,6 +35,8 @@
 #   make -C tests check-iap2     iAP2's link layer and control session
 #                                against a car the test plays; the car
 #                                table's copy on the disk
+#   make -C tests check-listcovers
+#                                when the lists' covers are asked of the drive
 #   make -C tests check-usblog   a host's USB requests in the accessory log
 #   make -C tests check-usbfallback
 #                                USB Drive's fallback to a plain drive, its
@@ -101,7 +103,7 @@ LIB_OBJ := $(OBJ)/lib/check.o $(OBJ)/lib/stubs.o $(OBJ)/lib/simfs.o \
 	check-codecs \
 	check-wheel check-disk check-lines check-panic check-hang check-fw \
 	check-orders check-bar check-iap check-iap2 check-usblog \
-	check-usbfallback check-compilations clean
+	check-usbfallback check-compilations check-listcovers clean
 all: $(BUILD)/test_keys $(BUILD)/test_itunesdb $(BUILD)/test_covers \
 	$(BUILD)/test_cover_noise \
 	$(BUILD)/test_wheel $(BUILD)/test_panic_record $(BUILD)/test_hang \
@@ -113,7 +115,7 @@ check: check-keys check-itunesdb check-covers check-noise check-wheel \
 	check-codecs \
 	check-compilations check-disk check-lines check-panic check-hang \
 	check-fw check-orders check-bar check-iap check-iap2 check-usblog \
-	check-usbfallback
+	check-usbfallback check-listcovers
 
 $(OBJ)/%.o: $(ROOT)/%.c
 	@mkdir -p $(dir $@)
@@ -495,6 +497,20 @@ check-compilations: warble
 		$(TESTS)/codecs/fixtures $(COMPILATION_CASES)
 	@$(PYTHON) -I -B $(TESTS)/metadata/check_compilations.py $(WARBLE) \
 		$(COMPILATION_CASES)
+
+# When the lists' covers are asked of the drive: list_covers_disk.h
+$(OBJ)/listcovers/%.o: $(TESTS)/listcovers/%.c
+	@mkdir -p $(dir $@)
+	@echo CC $(subst $(ROOT)/,,$<)
+	@$(HOST_CC) -std=gnu11 -g -O1 $(SANITIZE) -Wall -Wextra \
+		-I$(ROOT)/apps -I$(TESTS)/lib -MMD -c $< -o $@
+
+$(BUILD)/test_may_ask: $(OBJ)/listcovers/test_may_ask.o $(OBJ)/lib/check.o
+	@echo LD $(notdir $@)
+	@$(HOST_CC) $(LDFLAGS) -o $@ $^
+
+check-listcovers: $(BUILD)/test_may_ask
+	@$(BUILD)/test_may_ask
 
 # libiap protocol state machine, IDPS, DB browsing, and playback/skip controls
 IAP_LIB_DIR := $(ROOT)/firmware/usbstack/iap/libiap
