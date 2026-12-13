@@ -208,7 +208,8 @@ static bool named_a_disk;          /* drive.txt's "spins: yes" */
 bool ata_flash_by_power_on(void)
 {
     return ata_power_on_says_flash(identify_info[217], power_on_ms,
-                                   named_a_disk);
+                                   named_a_disk
+                                   || ata_model_is_ipod_disk(identify_info));
 }
 
 bool ata_named_a_disk(void)
