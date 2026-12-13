@@ -62,7 +62,7 @@ endif
 # long path, which the kernel refuses ("Argument list too long"). make
 # expands a whole recipe before it runs its first line, so each call names
 # a list of its own, by its third argument.
-mkdepfile = $(SILENT)$(file >$(1).$(3),$(2))xargs -a $(1).$(3) perl $(TOOLSDIR)/multigcc.pl $(CC) $(PPCFLAGS) $(OTHER_INC) -MG -MM -include config.h -- | \
+mkdepfile = $(SILENT)$(file >$(1).$(3),$(2))xargs perl $(TOOLSDIR)/multigcc.pl $(CC) $(PPCFLAGS) $(OTHER_INC) -MG -MM -include config.h -- < $(1).$(3) | \
 	sed -e "s: lang.h: lang/lang.h:" \
 	-e 's:_asmdefs.o:_asmdefs.h:' \
 	-e "s: max_language_size.h: lang/max_language_size.h:" | \
